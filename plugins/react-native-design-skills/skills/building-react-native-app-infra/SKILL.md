@@ -1,6 +1,6 @@
 ---
 name: building-react-native-app-infra
-description: Use when writing the non-UI layer of a React Native / Expo app — API client, request/response types for a REST/OpenAPI (e.g. FastAPI) backend, login and refresh tokens, TanStack Query hooks, creating orders or payments, camera/QR scanning and permissions, polling an order status, user-visible strings, environments (dev/staging/prod), EAS build/submit/OTA.
+description: Use when starting a React Native / Expo app or writing its non-UI layer — OTA updates (expo-updates) and push notifications (expo-notifications) are ALWAYS included; also API client, request/response types for a REST/OpenAPI (e.g. FastAPI) backend, login and refresh tokens, TanStack Query hooks, creating orders or payments, camera/QR scanning and permissions, polling an order status, user-visible strings, environments (dev/staging/prod), EAS build/submit/OTA.
 ---
 
 # Building React Native App Infra
@@ -20,10 +20,15 @@ Companion to `building-react-native-app-ui`. Agents already know these libraries
 | **QR scanner** | `useRef` lock against repeated `onBarcodeScanned`; reset the lock on screen focus (`useFocusEffect`), not only via a button. |
 | **Status polling** | `refetchInterval` returns `false` on terminal statuses; refetch when `AppState` becomes `active`; the server decides expiry (local countdown at 0 → refetch, don't assume). Navigate with `router.replace` so back can't reopen a stale payment. |
 | **Environments** | `app.config.ts` keyed by `APP_VARIANT` (separate bundle id per env). API base URL chosen at runtime from `Application.applicationId`; `EXPO_PUBLIC_API_URL` only as a `__DEV__` override — otherwise an OTA bundled with the wrong env repoints production. |
+| **OTA (always, from the first build)** | `expo-updates` installed and `updates.url` + `runtimeVersion` set BEFORE the first store/APK build — a build without them can never receive OTA. Every build profile in `eas.json` has its own `channel`. On launch and on `AppState` → `active`: `checkForUpdateAsync` → `fetchUpdateAsync` → apply on next cold start (or prompt), never silently `reloadAsync` mid-task. Show the running update (`Updates.updateId`/`createdAt`) and channel on the profile/about screen; read the channel from the embedded manifest (`Updates.channel` can be null on some builds — fall back to `manifest.extra.expoClient.updates.requestHeaders` / `updateChannel`). Publish JS changes to EVERY channel that has users (e.g. iOS production + Android preview APK). |
+| **Push notifications (always)** | `expo-notifications` + `expo-device`, `projectId` from `Constants.expoConfig.extra.eas.projectId`. Register the Expo push token with the backend right after login (per user + device id, upsert), unregister on logout, re-register when the token changes. Permission: same three states as above; never ask at first launch — ask after login with a reason. Android: create a notification channel before requesting the token. Handle taps (`addNotificationResponseReceivedListener` + `getLastNotificationResponseAsync` for cold start) by routing to the `data.url`/screen in the payload. Foreground: `setNotificationHandler` shows a banner. Backend sends via Expo Push API and drops tokens that return `DeviceNotRegistered`. |
 | **Release** | `runtimeVersion: { policy: 'fingerprint' }`, one channel per env, `eas update` always with `--environment` and `APP_VARIANT` (npm scripts). Native change → new build, JS-only → OTA. |
 | **Files** | Files under `app/` only default-export a screen. Shared components/helpers go in `src/components` / `src/modules`; never import from another route file. |
 
 ## Red flags — stop and fix
+- New app / first build without `expo-updates` (`updates.url`, `runtimeVersion`, per-profile `channel`) or without `expo-notifications` token registration
+- OTA published to only one channel when iOS and Android builds sit on different channels
+- Push token registered but never unregistered on logout (next user on the device gets the previous user's pushes)
 - `export type Battery = { ... }` written by hand for a backend response
 - A string literal inside `<Text>` or `Alert.alert(...)`
 - Permission screen with only a "request" button

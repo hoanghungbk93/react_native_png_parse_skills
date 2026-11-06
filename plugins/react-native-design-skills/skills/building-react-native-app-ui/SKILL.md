@@ -9,6 +9,7 @@ description: Use when starting or building UI in any React Native / Expo app, es
 **Foundation first, screens second.** In a new RN/Expo app, the reason screens end up inconsistent is that people write screens before establishing tokens + primitives. Build the foundation, then every screen composes it.
 
 ## Build order (do NOT skip ahead to screens)
+0. **App plumbing that is ALWAYS there** — OTA (`expo-updates`, channel per build profile) and push notifications (`expo-notifications`, token registered with the backend after login). Set them up before the first build even if the task never mentions them; details in `building-react-native-app-infra`.
 1. **Theme tokens** — one `theme.ts` exporting `colors`, `spacing`, `radius`, `font`. Single source of truth. Screens never hardcode a hex/number.
 2. **Shared primitives** — build these BEFORE any screen, because every screen needs them:
    - `ScreenBackground` (app bg wrapper)
